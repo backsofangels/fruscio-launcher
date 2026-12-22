@@ -1,0 +1,28 @@
+<resources>
+    <string name="checking">Cerco l\'ultima versione…</string>
+    <string name="updating_title">Aggiorno Fruscio</string>
+    <string name="installing_title">Installo Fruscio</string>
+    <string name="downloading">Scarico la versione %1$s · %2$d%%</string>
+    <string name="installing">Ci vuole un attimo.</string>
+    <string name="ready_update_title">C\'è un nuovo Fruscio</string>
+    <string name="ready_install_title">Fruscio è pronto</string>
+    <string name="ready">La versione %1$s è scaricata. Android ti chiederà conferma.</string>
+    <string name="update">Aggiorna</string>
+    <string name="install">Installa</string>
+    <string name="later">Più tardi</string>
+    <string name="open">Apri Fruscio</string>
+    <string name="back">Indietro</string>
+    <string name="blocked_title">Serve un permesso</string>
+    <string name="blocked">Per installare Fruscio, consenti le origini sconosciute nelle impostazioni, poi torna qui.</string>
+    <string name="open_settings">Apri impostazioni</string>
+    <string name="failed_title">Aggiornamento non installato</string>
+    <string name="failed">Android non è riuscito a installarlo. Controlla lo spazio libero.</string>
+    <string name="incompatible">Questa versione non è compatibile con il dispositivo o con il Fruscio installato.</string>
+    <string name="crashing_title">Fruscio continua a chiudersi</string>
+    <string name="crashing">Si è chiuso più volte di seguito. Riprova o controlla le impostazioni.</string>
+    <string name="missing_title">Manca Fruscio</string>
+    <string name="offline">Download non riuscito. Controlla la connessione, poi riprova.</string>
+    <string name="cancelled">Installazione annullata.</string>
+    <string name="retry">Riprova</string>
+    <string name="settings">Impostazioni</string>
+</resources>

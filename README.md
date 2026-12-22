@@ -1,2 +1,20 @@
 # fruscio-launcher
 App that acts as a launcher and updater for Fruscio. Setting this app as your launcher on the tablet will automatically keep updated the Fruscio Reader and start it as the only main app on the device
+
+## How it works
+
+- Set as HOME. With Fruscio installed, HOME opens it at once.
+- At most every 6 hours it reads the latest GitHub release of
+  [fruscio](https://github.com/backsofangels/fruscio) (pre-releases are ignored) and downloads a newer
+  APK in the background. It checks the release's SHA-256, the package name and the signing key, moves
+  it into an Android install session and deletes the file. Fruscio is never uninstalled.
+- The next HOME offers it: **Update** installs it, **Later** asks again after 24 hours.
+- If Fruscio closes 3 times within seconds of starting, the launcher stops and shows an error screen
+  with a button to the settings.
+- Without Fruscio it downloads it on screen and offers to install it.
+
+Android asks to confirm each install and needs installs from unknown sources allowed.
+
+## Build
+
+    ./gradlew test assembleDebug

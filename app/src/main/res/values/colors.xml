@@ -1,0 +1,8 @@
+<resources>
+    <!-- Fruscio's default page palette (ui/AppColors.kt in the reader): change them together. -->
+    <color name="paper">#F8F8F6</color>
+    <color name="ink">#30302E</color>
+    <color name="muted">#5F5F5C</color>
+    <color name="line">#E2E2DE</color>
+    <color name="accent">#8A6100</color>
+</resources>

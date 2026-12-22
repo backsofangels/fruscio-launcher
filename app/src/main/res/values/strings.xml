@@ -1,0 +1,28 @@
+<resources>
+    <string name="checking">Looking for the latest version…</string>
+    <string name="updating_title">Updating Fruscio</string>
+    <string name="installing_title">Installing Fruscio</string>
+    <string name="downloading">Downloading version %1$s · %2$d%%</string>
+    <string name="installing">This takes a moment.</string>
+    <string name="ready_update_title">A new Fruscio</string>
+    <string name="ready_install_title">Fruscio is ready</string>
+    <string name="ready">Version %1$s is downloaded. Android will ask you to confirm.</string>
+    <string name="update">Update</string>
+    <string name="install">Install</string>
+    <string name="later">Later</string>
+    <string name="open">Open Fruscio</string>
+    <string name="back">Back</string>
+    <string name="blocked_title">One permission</string>
+    <string name="blocked">To install Fruscio, allow installs from unknown sources in the settings, then come back.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="failed_title">Update not installed</string>
+    <string name="failed">Android could not install it. Check the free space.</string>
+    <string name="incompatible">This version does not work with this device or with the installed Fruscio.</string>
+    <string name="crashing_title">Fruscio keeps closing</string>
+    <string name="crashing">It stopped several times in a row. Try again, or check the settings.</string>
+    <string name="missing_title">Fruscio is missing</string>
+    <string name="offline">Download failed. Check the connection, then try again.</string>
+    <string name="cancelled">Installation cancelled.</string>
+    <string name="retry">Try again</string>
+    <string name="settings">Settings</string>
+</resources>
