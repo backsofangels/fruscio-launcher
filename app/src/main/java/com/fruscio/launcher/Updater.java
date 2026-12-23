@@ -36,6 +36,8 @@ final class Updater {
     /** One download at a time: the background one and a manual check share files and sessions. */
     private static final Object DOWNLOADING = new Object();
 
+    private static final long SNOOZE_MS = 24 * 60 * 60 * 1000L;
+
     interface Progress {
         void at(String version, int percent);
     }
@@ -110,6 +112,15 @@ final class Updater {
         return id;
     }
 
+    /** The user put the update off: neither offer it nor announce it. */
+    boolean snoozed() {
+        return System.currentTimeMillis() < prefs.getLong("snoozeUntil", 0);
+    }
+
+    void snooze() {
+        prefs.edit().putLong("snoozeUntil", System.currentTimeMillis() + SNOOZE_MS).apply();
+    }
+
     String readyTag() {
         return prefs.getString("readyTag", "");
     }
@@ -152,6 +163,8 @@ final class Updater {
      */
     void download(Progress progress) throws Exception {
         synchronized (DOWNLOADING) {
+            // Only under the lock: a session another thread is writing must not count as left over.
+            abandonLeftovers();
             if (readySession() == -1) fetch(progress);
         }
     }
@@ -227,7 +240,6 @@ final class Updater {
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(packageName);
-        abandonLeftovers();
         int id = installer().createSession(params);
         try (PackageInstaller.Session session = installer().openSession(id)) {
             try (InputStream in = new FileInputStream(apk);

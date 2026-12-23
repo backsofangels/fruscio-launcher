@@ -20,6 +20,7 @@
     <string name="incompatible">Questa versione non è compatibile con il dispositivo o con l\'app installata.</string>
     <string name="crashing_title">Fruscio continua a chiudersi</string>
     <string name="crashing">Si è chiuso più volte di seguito. Riprova o controlla le impostazioni.</string>
+    <string name="notice">Versione %1$s. Tocca per vederla.</string>
     <string name="ready_self_title">C\'è un nuovo launcher</string>
     <string name="updating_self_title">Aggiorno il launcher</string>
     <string name="missing_title">Manca Fruscio</string>

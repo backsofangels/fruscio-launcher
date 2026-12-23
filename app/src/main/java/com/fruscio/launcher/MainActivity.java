@@ -25,7 +25,7 @@ import android.widget.TextView;
 /**
  * Home screen that starts Fruscio and keeps it up to date. With Fruscio installed it opens at once
  * and updates download behind it; the next HOME offers to install what is ready. The launcher
- * updates itself the same way.
+ * updates itself the same way. {@link UpdateJob} checks while the user is reading.
  */
 public class MainActivity extends Activity {
     private static final String TAG = "FruscioLauncher";
@@ -36,7 +36,6 @@ public class MainActivity extends Activity {
     private static final String ACTION_SETTINGS = "com.fruscio.launcher.action.SETTINGS";
     private static final long CHECK_EVERY_MS = 6 * 60 * 60 * 1000L;
     private static final long RETRY_AFTER_MS = 15 * 60 * 1000L;
-    private static final long SNOOZE_MS = 24 * 60 * 60 * 1000L;
     /** Waits between attempts: Wi-Fi is often not up yet when the home screen starts at boot. */
     private static final int[] BACKOFF_SECONDS = {10, 30, 60};
 
@@ -51,7 +50,8 @@ public class MainActivity extends Activity {
     /** When Fruscio was last started (elapsed time), or 0. */
     private long startedAt;
     private int quickExits;
-    private boolean resumed;
+    /** On screen: what is ready shows here, not in a notification. */
+    static volatile boolean resumed;
     private boolean downloading;
     private long nextCheck;
     /** Showing the launcher's settings instead of going to Fruscio. */
@@ -134,7 +134,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         fruscio = Updater.fruscio(this);
         self = Updater.self(this);
-        fruscio.abandonLeftovers();
+        UpdateJob.schedule(this);
         settings = savedInstanceState == null && ACTION_SETTINGS.equals(getIntent().getAction());
 
         setContentView(R.layout.activity_main);
@@ -175,6 +175,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        UpdateJob.cancelNotice(this);
         if (installing == -1) {
             route();
         } else if (awaitingUser) {
@@ -219,7 +220,7 @@ public class MainActivity extends Activity {
         if (settings && installed) {
             showSettings();
         // The launcher comes first: its update may be what fixes the rest.
-        } else if (failure == 0 && self.readySession() != -1 && !snoozed(self)) {
+        } else if (failure == 0 && self.readySession() != -1 && !self.snoozed()) {
             offerSelf();
         } else if (installed) {
             if (fruscio.prefs.getBoolean("incompatible", false)) {
@@ -234,7 +235,7 @@ public class MainActivity extends Activity {
                     failure = 0;
                     route();
                 });
-            } else if (ready && !snoozed(fruscio)) {
+            } else if (ready && !fruscio.snoozed()) {
                 offer(true);
             } else {
                 openFruscio();
@@ -389,6 +390,7 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 Log.w(TAG, "Launcher update check failed", e);
             }
+            UpdateJob.notifyReady(this);
             runOnUiThread(() -> {
                 downloading = false;
                 // A retry tapped during that check found the download busy: start it now.
@@ -418,7 +420,7 @@ public class MainActivity extends Activity {
 
     private void later(Updater updater) {
         button(secondary, R.string.later, () -> {
-            snooze(updater);
+            updater.snooze();
             route();
         });
     }
@@ -463,7 +465,7 @@ public class MainActivity extends Activity {
         awaitingUser = false;
         target.forgetReady(); // a session cannot be committed twice
         target.prefs.edit().remove("pendingTag").apply();
-        snooze(target);
+        target.snooze();
         // Android will refuse this release every time: do not download it again.
         boolean refused = code == PackageInstaller.STATUS_FAILURE_CONFLICT
                 || code == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE
@@ -479,14 +481,6 @@ public class MainActivity extends Activity {
                 : refused ? R.string.incompatible : R.string.failed;
         nextCheck = SystemClock.elapsedRealtime() + CHECK_EVERY_MS;
         if (resumed) route();
-    }
-
-    private boolean snoozed(Updater updater) {
-        return System.currentTimeMillis() < updater.prefs.getLong("snoozeUntil", 0);
-    }
-
-    private void snooze(Updater updater) {
-        updater.prefs.edit().putLong("snoozeUntil", System.currentTimeMillis() + SNOOZE_MS).apply();
     }
 
     private boolean installsAllowed() {

@@ -8,7 +8,9 @@ App that acts as a launcher and updater for Fruscio. Setting this app as your la
   [fruscio](https://github.com/backsofangels/fruscio) (pre-releases are ignored) and downloads a newer
   APK in the background. It checks the release's SHA-256, the package name and the signing key, moves
   it into an Android install session and deletes the file. Fruscio is never uninstalled.
-- The next HOME offers it: **Update** installs it, **Later** asks again after 24 hours.
+- A notification says it is ready, also while reading. Tapping it, or the next HOME, offers it:
+  **Update** installs it, **Later** asks again after 24 hours.
+- A background job repeats the check every 6 hours, as soon as there is a network.
 - If Fruscio closes 3 times within seconds of starting, the launcher stops and shows an error screen
   with a button to the settings.
 - Without Fruscio it downloads it on screen and offers to install it.
