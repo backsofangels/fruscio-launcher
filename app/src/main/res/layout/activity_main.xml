@@ -80,5 +80,7 @@
                     android:textColor="@color/ink"
                     android:textSize="16sp" />
         </LinearLayout>
+
+        <include layout="@layout/settings" />
     </FrameLayout>
 </ScrollView>

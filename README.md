@@ -17,6 +17,10 @@ The launcher updates itself the same way from its own
 [releases](https://github.com/backsofangels/fruscio-launcher/releases): the APK must be signed with
 the same key as the installed one, and the tag should match its `versionName`.
 
+Fruscio's settings have a row that opens the launcher's own (action
+`com.fruscio.launcher.action.SETTINGS`): installed versions and a manual update check, which also
+brings back updates that were put off.
+
 Android asks to confirm each install and needs installs from unknown sources allowed.
 
 ## Build

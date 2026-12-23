@@ -33,6 +33,9 @@ final class Updater {
     private static final String FRUSCIO_PREFS = "update";
     private static final String SELF_PREFS = "self";
 
+    /** One download at a time: the background one and a manual check share files and sessions. */
+    private static final Object DOWNLOADING = new Object();
+
     interface Progress {
         void at(String version, int percent);
     }
@@ -143,8 +146,17 @@ final class Updater {
         }
     }
 
-    /** Downloads the latest release if it is wanted. Blocking: call it off the main thread. */
+    /**
+     * Downloads the latest release if it is wanted and none is waiting. Blocking: call it off the
+     * main thread.
+     */
     void download(Progress progress) throws Exception {
+        synchronized (DOWNLOADING) {
+            if (readySession() == -1) fetch(progress);
+        }
+    }
+
+    private void fetch(Progress progress) throws Exception {
         JSONObject release;
         try (InputStream in = open(latest)) {
             ByteArrayOutputStream body = new ByteArrayOutputStream();

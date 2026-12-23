@@ -18,6 +18,7 @@ import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
@@ -31,6 +32,8 @@ public class MainActivity extends Activity {
     private static final ComponentName FRUSCIO =
             new ComponentName(Updater.PACKAGE, Updater.PACKAGE + ".ui.MainActivity");
     private static final String ACTION_STATUS = "com.fruscio.launcher.INSTALL_STATUS";
+    /** Sent by Fruscio's "launcher settings" row. */
+    private static final String ACTION_SETTINGS = "com.fruscio.launcher.action.SETTINGS";
     private static final long CHECK_EVERY_MS = 6 * 60 * 60 * 1000L;
     private static final long RETRY_AFTER_MS = 15 * 60 * 1000L;
     private static final long SNOOZE_MS = 24 * 60 * 60 * 1000L;
@@ -51,6 +54,12 @@ public class MainActivity extends Activity {
     private boolean resumed;
     private boolean downloading;
     private long nextCheck;
+    /** Showing the launcher's settings instead of going to Fruscio. */
+    private boolean settings;
+    /** A check asked for in the settings is running. */
+    private boolean checking;
+    /** Outcome of that check (a string id), or 0. */
+    private int checkResult;
 
     /** Session being installed, or -1. */
     private int installing = -1;
@@ -62,6 +71,9 @@ public class MainActivity extends Activity {
     private int failure;
 
     private View content;
+    private View settingsPage;
+    private TextView status;
+    private Button check;
     private TextView title;
     private TextView detail;
     private ProgressBar progress;
@@ -123,6 +135,7 @@ public class MainActivity extends Activity {
         fruscio = Updater.fruscio(this);
         self = Updater.self(this);
         fruscio.abandonLeftovers();
+        settings = savedInstanceState == null && ACTION_SETTINGS.equals(getIntent().getAction());
 
         setContentView(R.layout.activity_main);
         content = findViewById(R.id.content);
@@ -131,8 +144,18 @@ public class MainActivity extends Activity {
         progress = findViewById(R.id.progress);
         primary = findViewById(R.id.primary);
         secondary = findViewById(R.id.secondary);
+        settingsPage = findViewById(R.id.settings);
+        status = findViewById(R.id.status);
+        check = findViewById(R.id.check);
+        check.setOnClickListener(v -> check());
+        findViewById(R.id.back).setOnClickListener(v -> leaveSettings());
         // Fruscio's title face. Loaded from assets because font resources need Android 8.
-        title.setTypeface(Typeface.createFromAsset(getAssets(), "fonts/literata_regular.ttf"));
+        Typeface literata = Typeface.createFromAsset(getAssets(), "fonts/literata_regular.ttf");
+        title.setTypeface(literata);
+        ((TextView) findViewById(R.id.settings_title)).setTypeface(literata);
+        for (int row : new int[] {R.id.row_fruscio, R.id.row_self, R.id.row_other}) {
+            ((TextView) findViewById(row).findViewById(R.id.name)).setTypeface(literata);
+        }
 
         IntentFilter filter = new IntentFilter(ACTION_STATUS);
         if (Build.VERSION.SDK_INT >= 33) {
@@ -166,6 +189,9 @@ public class MainActivity extends Activity {
         // HOME was pressed: the user left Fruscio on purpose. A crash brings no new intent.
         startedAt = 0;
         quickExits = 0;
+        if (settings) failure = 0; // it was shown there
+        settings = ACTION_SETTINGS.equals(intent.getAction());
+        checkResult = 0;
     }
 
     @Override
@@ -178,7 +204,8 @@ public class MainActivity extends Activity {
     @SuppressLint({"MissingSuperCall", "GestureBackNavigation"}) // no back to handle on a home screen
     @Override
     public void onBackPressed() {
-        // This is the home screen: there is nothing to go back to.
+        // This is the home screen: only the settings have somewhere to go back to.
+        if (settings && installing == -1) leaveSettings();
     }
 
     /** Decides what HOME shows. */
@@ -189,8 +216,10 @@ public class MainActivity extends Activity {
             quickExits = SystemClock.elapsedRealtime() - startedAt < QUICK_EXIT_MS ? quickExits + 1 : 0;
             startedAt = 0;
         }
+        if (settings && installed) {
+            showSettings();
         // The launcher comes first: its update may be what fixes the rest.
-        if (failure == 0 && self.readySession() != -1 && !snoozed(self)) {
+        } else if (failure == 0 && self.readySession() != -1 && !snoozed(self)) {
             offerSelf();
         } else if (installed) {
             if (fruscio.prefs.getBoolean("incompatible", false)) {
@@ -221,7 +250,97 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void showSettings() {
+        content.setVisibility(View.GONE);
+        settingsPage.setVisibility(View.VISIBLE);
+        row(R.id.row_fruscio, "Fruscio", fruscio);
+        row(R.id.row_self, "Launcher", self);
+        row(R.id.row_other, getString(R.string.other_app), null);
+        status.setText(checking ? getString(R.string.checking)
+                : failure != 0 ? getString(failure)
+                : checkResult != 0 ? getString(checkResult) : "");
+        check.setEnabled(!checking);
+        check.setAlpha(checking ? 0.4f : 1f);
+    }
+
+    /** One app in the settings. A null updater is an app that does not exist yet. */
+    private void row(int id, String name, Updater updater) {
+        View row = findViewById(id);
+        ImageView icon = row.findViewById(R.id.icon);
+        TextView version = row.findViewById(R.id.version);
+        Button action = row.findViewById(R.id.action);
+        ((TextView) row.findViewById(R.id.name)).setText(name);
+        if (!checking) row.findViewById(R.id.bar).setVisibility(View.INVISIBLE);
+        if (updater == null) {
+            icon.setImageResource(android.R.drawable.sym_def_app_icon);
+            icon.setAlpha(0.3f);
+            version.setText(R.string.coming_soon);
+            return;
+        }
+        // Both apps carry the same icon: the launcher's own is the one that is surely there.
+        icon.setImageResource(R.mipmap.ic_launcher);
+        boolean ready = !checking && updater.readySession() != -1;
+        version.setText(ready
+                ? getString(R.string.row_ready, updater.readyTag().replaceFirst("^v", ""))
+                : getString(R.string.row_version, updater.installedVersion()));
+        action.setText(R.string.update);
+        action.setVisibility(ready ? View.VISIBLE : View.GONE);
+        action.setOnClickListener(v -> {
+            failure = 0;
+            install(updater);
+        });
+    }
+
+    private void leaveSettings() {
+        settings = false;
+        failure = 0;
+        openFruscio();
+    }
+
+    /** A check the user asked for: it also brings back what was put off or refused. */
+    private void check() {
+        checking = true;
+        checkResult = 0;
+        failure = 0; // an old error must not hide what this check finds
+        for (Updater updater : new Updater[] {fruscio, self}) {
+            updater.prefs.edit().remove("snoozeUntil").remove("skipTag").apply();
+        }
+        route();
+        new Thread(() -> {
+            boolean failed = false;
+            // Each on its own: an error on one must not hide an update of the other.
+            for (Updater updater : new Updater[] {fruscio, self}) {
+                try {
+                    ProgressBar bar = findViewById(updater == self ? R.id.row_self
+                            : R.id.row_fruscio).findViewById(R.id.bar);
+                    updater.download((version, percent) -> runOnUiThread(() -> {
+                        bar.setProgress(percent);
+                        bar.setVisibility(View.VISIBLE);
+                    }));
+                } catch (Exception e) {
+                    Log.w(TAG, "Update check failed", e);
+                    failed = true;
+                }
+            }
+            boolean offline = failed;
+            runOnUiThread(() -> {
+                checking = false;
+                boolean incompatible = false;
+                for (Updater updater : new Updater[] {fruscio, self}) {
+                    incompatible |= updater.prefs.getBoolean("incompatible", false);
+                    updater.prefs.edit().remove("incompatible").apply();
+                }
+                // What is ready shows in its row.
+                boolean found = fruscio.readySession() != -1 || self.readySession() != -1;
+                checkResult = incompatible ? R.string.incompatible
+                        : offline ? R.string.offline : found ? 0 : R.string.up_to_date;
+                if (resumed && installing == -1) route();
+            });
+        }).start();
+    }
+
     private void openFruscio() {
+        settingsPage.setVisibility(View.GONE);
         content.setVisibility(View.INVISIBLE); // plain paper: nothing flashes on the way in
         startedAt = SystemClock.elapsedRealtime();
         try {
@@ -243,11 +362,9 @@ public class MainActivity extends Activity {
             boolean ok = false;
             for (int attempt = 0; !ok; attempt++) {
                 try {
-                    if (fruscio.readySession() == -1) {
-                        fruscio.download((version, percent) -> runOnUiThread(() -> {
-                            if (missing) showProgress(version, percent);
-                        }));
-                    }
+                    fruscio.download((version, percent) -> runOnUiThread(() -> {
+                        if (missing) showProgress(version, percent);
+                    }));
                     ok = true;
                 } catch (Exception e) {
                     Log.w(TAG, "Download failed", e);
@@ -268,7 +385,7 @@ public class MainActivity extends Activity {
             });
             // After Fruscio, and on its own: a problem here must not get in the way of reading.
             try {
-                if (self.readySession() == -1) self.download((version, percent) -> { });
+                self.download((version, percent) -> { });
             } catch (Exception e) {
                 Log.w(TAG, "Launcher update check failed", e);
             }
@@ -357,7 +474,8 @@ public class MainActivity extends Activity {
         boolean cancelled = code == PackageInstaller.STATUS_FAILURE_ABORTED;
         boolean installed = fruscio.installedVersion() != null;
         // Cancelling an update is a choice, not an error: go back to reading.
-        failure = cancelled && installed ? 0 : cancelled ? R.string.cancelled
+        // In the settings the row loses its button, so say why.
+        failure = cancelled && installed && !settings ? 0 : cancelled ? R.string.cancelled
                 : refused ? R.string.incompatible : R.string.failed;
         nextCheck = SystemClock.elapsedRealtime() + CHECK_EVERY_MS;
         if (resumed) route();
@@ -416,6 +534,7 @@ public class MainActivity extends Activity {
 
     /** Title and text, with no bar and no buttons. Hidden parts keep their space so nothing jumps. */
     private void show(int titleText, CharSequence detailText) {
+        settingsPage.setVisibility(View.GONE);
         content.setVisibility(View.VISIBLE);
         title.setText(titleText);
         detail.setText(detailText);
