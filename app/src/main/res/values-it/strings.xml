@@ -17,9 +17,11 @@
     <string name="open_settings">Apri impostazioni</string>
     <string name="failed_title">Aggiornamento non installato</string>
     <string name="failed">Android non è riuscito a installarlo. Controlla lo spazio libero.</string>
-    <string name="incompatible">Questa versione non è compatibile con il dispositivo o con il Fruscio installato.</string>
+    <string name="incompatible">Questa versione non è compatibile con il dispositivo o con l\'app installata.</string>
     <string name="crashing_title">Fruscio continua a chiudersi</string>
     <string name="crashing">Si è chiuso più volte di seguito. Riprova o controlla le impostazioni.</string>
+    <string name="ready_self_title">C\'è un nuovo launcher</string>
+    <string name="updating_self_title">Aggiorno il launcher</string>
     <string name="missing_title">Manca Fruscio</string>
     <string name="offline">Download non riuscito. Controlla la connessione, poi riprova.</string>
     <string name="cancelled">Installazione annullata.</string>

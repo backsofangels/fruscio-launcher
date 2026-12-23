@@ -23,32 +23,70 @@ import java.util.Arrays;
 import java.util.HashSet;
 
 /**
- * Downloads the latest Fruscio release into an install session without committing it, so that the
- * install happens only when the user says so. The session is remembered across restarts.
+ * Downloads an app's latest GitHub release (Fruscio's, or the launcher's own) into an install session
+ * without committing it, so that the install happens only when the user says so. The session is
+ * remembered across restarts.
  */
 final class Updater {
     static final String PACKAGE = "com.fruscio.reader";
-    private static final String LATEST =
-            "https://api.github.com/repos/backsofangels/fruscio/releases/latest";
+    /** One preferences file per app: their ready sessions must all survive a cleanup. */
+    private static final String FRUSCIO_PREFS = "update";
+    private static final String SELF_PREFS = "self";
 
     interface Progress {
         void at(String version, int percent);
     }
 
     private final Context context;
+    private final String packageName;
+    private final String latest;
     final SharedPreferences prefs;
 
-    Updater(Context context) {
-        this.context = context;
-        prefs = context.getSharedPreferences("update", Context.MODE_PRIVATE);
+    static Updater fruscio(Context context) {
+        return new Updater(context, PACKAGE, "fruscio", FRUSCIO_PREFS);
     }
 
-    /** Version of the installed Fruscio, or null. */
+    static Updater self(Context context) {
+        return new Updater(context, context.getPackageName(), "fruscio-launcher", SELF_PREFS);
+    }
+
+    private Updater(Context context, String packageName, String repo, String prefsName) {
+        this.context = context;
+        this.packageName = packageName;
+        latest = "https://api.github.com/repos/backsofangels/" + repo + "/releases/latest";
+        prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE);
+        noteFinishedInstall();
+    }
+
+    /** Version of the installed app, or null. */
     String installedVersion() {
         try {
-            return context.getPackageManager().getPackageInfo(PACKAGE, 0).versionName;
+            return context.getPackageManager().getPackageInfo(packageName, 0).versionName;
         } catch (PackageManager.NameNotFoundException e) {
             return null;
+        }
+    }
+
+    /**
+     * Remembers what is about to be installed. Written at once: updating the launcher kills it
+     * before any result arrives.
+     */
+    void installStarting() {
+        prefs.edit().putString("pendingTag", readyTag())
+                .putLong("pendingAt", System.currentTimeMillis()).commit();
+    }
+
+    /** An install that finished unseen: its tag must not be downloaded again. */
+    private void noteFinishedInstall() {
+        String pending = prefs.getString("pendingTag", null);
+        if (pending == null) return;
+        try {
+            if (context.getPackageManager().getPackageInfo(packageName, 0).lastUpdateTime
+                    >= prefs.getLong("pendingAt", 0)) {
+                prefs.edit().putString("installedTag", pending).remove("pendingTag").apply();
+            }
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // Not installed: the install did not happen.
         }
     }
 
@@ -80,15 +118,21 @@ final class Updater {
         if (id != -1) abandon(id);
     }
 
-    /** Removes what an interrupted run left behind, keeping the ready download. */
+    /** Removes what an interrupted run left behind, keeping the ready downloads. */
     void abandonLeftovers() {
-        int ready = prefs.getInt("readyId", -1);
+        int fruscio = readyId(FRUSCIO_PREFS);
+        int self = readyId(SELF_PREFS);
         for (PackageInstaller.SessionInfo session : installer().getMySessions()) {
             // From 0.9 the user has accepted and Android is installing: leave it alone.
-            if (session.getSessionId() != ready && session.getProgress() < 0.9f) {
+            int id = session.getSessionId();
+            if (id != fruscio && id != self && session.getProgress() < 0.9f) {
                 abandon(session.getSessionId());
             }
         }
+    }
+
+    private int readyId(String prefsName) {
+        return context.getSharedPreferences(prefsName, Context.MODE_PRIVATE).getInt("readyId", -1);
     }
 
     private void abandon(int id) {
@@ -102,7 +146,7 @@ final class Updater {
     /** Downloads the latest release if it is wanted. Blocking: call it off the main thread. */
     void download(Progress progress) throws Exception {
         JSONObject release;
-        try (InputStream in = open(LATEST)) {
+        try (InputStream in = open(latest)) {
             ByteArrayOutputStream body = new ByteArrayOutputStream();
             copy(in, body, null, 0, null, null);
             release = new JSONObject(body.toString("UTF-8"));
@@ -125,7 +169,7 @@ final class Updater {
 
     /** Downloads the APK, checks it, moves it into an install session and deletes the file. */
     private void stage(String tag, JSONObject asset, Progress progress) throws Exception {
-        File apk = new File(context.getCacheDir(), "fruscio.apk");
+        File apk = new File(context.getCacheDir(), packageName + ".apk");
         try {
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             String version = tag.replaceFirst("^v", "");
@@ -139,7 +183,7 @@ final class Updater {
             if (!actual.toString().equals(asset.getString("digest"))) {
                 throw new IOException("Digest mismatch");
             }
-            if (!matchesFruscio(apk)) {
+            if (!matchesInstalled(apk)) {
                 // Android would refuse it: remember, tell the user once, do not download it again.
                 prefs.edit().putString("skipTag", tag).putBoolean("incompatible", true).apply();
                 return;
@@ -150,16 +194,16 @@ final class Updater {
         }
     }
 
-    /** Right package and, when Fruscio is installed, signed with the same key. */
+    /** Right package and, when the app is installed, signed with the same key. */
     @SuppressWarnings("deprecation") // signingInfo needs API 28
-    private boolean matchesFruscio(File apk) throws IOException {
+    private boolean matchesInstalled(File apk) throws IOException {
         PackageManager manager = context.getPackageManager();
         PackageInfo downloaded =
                 manager.getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNATURES);
         if (downloaded == null) throw new IOException("Unreadable APK");
-        if (!PACKAGE.equals(downloaded.packageName)) return false;
+        if (!packageName.equals(downloaded.packageName)) return false;
         try {
-            PackageInfo installed = manager.getPackageInfo(PACKAGE, PackageManager.GET_SIGNATURES);
+            PackageInfo installed = manager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES);
             return new HashSet<>(Arrays.asList(installed.signatures))
                     .equals(new HashSet<>(Arrays.asList(downloaded.signatures)));
         } catch (PackageManager.NameNotFoundException e) {
@@ -170,12 +214,12 @@ final class Updater {
     private void commitToSession(String tag, File apk) throws IOException {
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        params.setAppPackageName(PACKAGE);
+        params.setAppPackageName(packageName);
         abandonLeftovers();
         int id = installer().createSession(params);
         try (PackageInstaller.Session session = installer().openSession(id)) {
             try (InputStream in = new FileInputStream(apk);
-                 OutputStream out = session.openWrite("fruscio.apk", 0, apk.length())) {
+                 OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
                 copy(in, out, null, 0, null, null);
                 session.fsync(out);
             }

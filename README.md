@@ -13,6 +13,10 @@ App that acts as a launcher and updater for Fruscio. Setting this app as your la
   with a button to the settings.
 - Without Fruscio it downloads it on screen and offers to install it.
 
+The launcher updates itself the same way from its own
+[releases](https://github.com/backsofangels/fruscio-launcher/releases): the APK must be signed with
+the same key as the installed one, and the tag should match its `versionName`.
+
 Android asks to confirm each install and needs installs from unknown sources allowed.
 
 ## Build

@@ -23,7 +23,8 @@ import android.widget.TextView;
 
 /**
  * Home screen that starts Fruscio and keeps it up to date. With Fruscio installed it opens at once
- * and updates download behind it; the next HOME offers to install what is ready.
+ * and updates download behind it; the next HOME offers to install what is ready. The launcher
+ * updates itself the same way.
  */
 public class MainActivity extends Activity {
     private static final String TAG = "FruscioLauncher";
@@ -40,7 +41,10 @@ public class MainActivity extends Activity {
     private static final long QUICK_EXIT_MS = 15 * 1000L;
     private static final int MAX_QUICK_EXITS = 3;
 
-    private Updater updater;
+    private Updater fruscio;
+    private Updater self;
+    /** What the session being installed updates. */
+    private Updater target;
     /** When Fruscio was last started (elapsed time), or 0. */
     private long startedAt;
     private int quickExits;
@@ -100,8 +104,8 @@ public class MainActivity extends Activity {
                 title.removeCallbacks(giveUp);
                 installing = -1;
                 awaitingUser = false;
-                updater.prefs.edit().putString("installedTag", updater.readyTag())
-                        .remove("readyId").remove("readyTag").apply();
+                target.prefs.edit().putString("installedTag", target.readyTag())
+                        .remove("readyId").remove("readyTag").remove("pendingTag").apply();
                 if (resumed) route();
             } else {
                 Log.w(TAG, "Install failed: " + code + " "
@@ -116,8 +120,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        updater = new Updater(this);
-        updater.abandonLeftovers();
+        fruscio = Updater.fruscio(this);
+        self = Updater.self(this);
+        fruscio.abandonLeftovers();
 
         setContentView(R.layout.activity_main);
         content = findViewById(R.id.content);
@@ -178,15 +183,18 @@ public class MainActivity extends Activity {
 
     /** Decides what HOME shows. */
     private void route() {
-        boolean installed = updater.installedVersion() != null;
-        boolean ready = updater.readySession() != -1;
+        boolean installed = fruscio.installedVersion() != null;
+        boolean ready = fruscio.readySession() != -1;
         if (startedAt != 0) {
             quickExits = SystemClock.elapsedRealtime() - startedAt < QUICK_EXIT_MS ? quickExits + 1 : 0;
             startedAt = 0;
         }
-        if (installed) {
-            if (updater.prefs.getBoolean("incompatible", false)) {
-                updater.prefs.edit().remove("incompatible").apply();
+        // The launcher comes first: its update may be what fixes the rest.
+        if (failure == 0 && self.readySession() != -1 && !snoozed(self)) {
+            offerSelf();
+        } else if (installed) {
+            if (fruscio.prefs.getBoolean("incompatible", false)) {
+                fruscio.prefs.edit().remove("incompatible").apply();
                 failure = R.string.incompatible;
             }
             if (quickExits >= MAX_QUICK_EXITS) {
@@ -197,11 +205,11 @@ public class MainActivity extends Activity {
                     failure = 0;
                     route();
                 });
-            } else if (ready && System.currentTimeMillis() >= updater.prefs.getLong("snoozeUntil", 0)) {
+            } else if (ready && !snoozed(fruscio)) {
                 offer(true);
             } else {
                 openFruscio();
-                if (!ready && SystemClock.elapsedRealtime() >= nextCheck) download();
+                if (SystemClock.elapsedRealtime() >= nextCheck) download();
             }
         } else if (failure != 0) {
             showMissing(failure);
@@ -230,14 +238,16 @@ public class MainActivity extends Activity {
     private void download() {
         if (downloading) return;
         downloading = true;
-        boolean missing = updater.installedVersion() == null;
+        boolean missing = fruscio.installedVersion() == null;
         new Thread(() -> {
             boolean ok = false;
             for (int attempt = 0; !ok; attempt++) {
                 try {
-                    updater.download((version, percent) -> runOnUiThread(() -> {
-                        if (missing) showProgress(version, percent);
-                    }));
+                    if (fruscio.readySession() == -1) {
+                        fruscio.download((version, percent) -> runOnUiThread(() -> {
+                            if (missing) showProgress(version, percent);
+                        }));
+                    }
                     ok = true;
                 } catch (Exception e) {
                     Log.w(TAG, "Download failed", e);
@@ -248,33 +258,55 @@ public class MainActivity extends Activity {
             }
             boolean succeeded = ok;
             runOnUiThread(() -> {
-                downloading = false;
                 nextCheck = SystemClock.elapsedRealtime() + (succeeded ? CHECK_EVERY_MS : RETRY_AFTER_MS);
                 // With Fruscio installed the offer waits for the next HOME. Checked again: it may
                 // have been uninstalled meanwhile.
-                if (updater.installedVersion() != null) return;
+                if (fruscio.installedVersion() != null) return;
                 if (!succeeded) failure = R.string.offline;
-                else if (updater.readySession() == -1) failure = R.string.failed;
+                else if (fruscio.readySession() == -1) failure = R.string.failed;
                 if (resumed) route();
+            });
+            // After Fruscio, and on its own: a problem here must not get in the way of reading.
+            try {
+                if (self.readySession() == -1) self.download((version, percent) -> { });
+            } catch (Exception e) {
+                Log.w(TAG, "Launcher update check failed", e);
+            }
+            runOnUiThread(() -> {
+                downloading = false;
+                // A retry tapped during that check found the download busy: start it now.
+                if (resumed && installing == -1 && failure == 0 && fruscio.installedVersion() == null
+                        && fruscio.readySession() == -1) {
+                    route();
+                }
             });
         }).start();
     }
 
     /** A verified download is waiting: ask before Android does. */
     private void offer(boolean update) {
-        String version = updater.readyTag().replaceFirst("^v", "");
+        String version = fruscio.readyTag().replaceFirst("^v", "");
         show(update ? R.string.ready_update_title : R.string.ready_install_title,
                 getString(R.string.ready, version));
-        button(primary, update ? R.string.update : R.string.install, this::install);
-        if (update) {
-            button(secondary, R.string.later, () -> {
-                snooze();
-                route();
-            });
-        }
+        button(primary, update ? R.string.update : R.string.install, () -> install(fruscio));
+        if (update) later(fruscio);
     }
 
-    private void install() {
+    private void offerSelf() {
+        String version = self.readyTag().replaceFirst("^v", "");
+        show(R.string.ready_self_title, getString(R.string.ready, version));
+        button(primary, R.string.update, () -> install(self));
+        later(self);
+    }
+
+    private void later(Updater updater) {
+        button(secondary, R.string.later, () -> {
+            snooze(updater);
+            route();
+        });
+    }
+
+    private void install(Updater updater) {
         if (!installsAllowed()) {
             show(R.string.blocked_title, getString(R.string.blocked));
             button(primary, R.string.open_settings, this::openInstallSettings);
@@ -286,14 +318,17 @@ public class MainActivity extends Activity {
             route();
             return;
         }
-        boolean update = updater.installedVersion() != null;
-        show(update ? R.string.updating_title : R.string.installing_title,
-                getString(R.string.installing));
+        int heading = updater == self ? R.string.updating_self_title
+                : updater.installedVersion() != null ? R.string.updating_title
+                : R.string.installing_title;
+        show(heading, getString(R.string.installing));
         int flags = PendingIntent.FLAG_UPDATE_CURRENT
                 | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
         try (PackageInstaller.Session session =
                      getPackageManager().getPackageInstaller().openSession(id)) {
             installing = id;
+            target = updater;
+            updater.installStarting();
             session.commit(PendingIntent.getBroadcast(this, id,
                     new Intent(ACTION_STATUS).setPackage(getPackageName()), flags).getIntentSender());
         } catch (Exception e) {
@@ -306,20 +341,21 @@ public class MainActivity extends Activity {
 
     private void installFailed(int code) {
         title.removeCallbacks(giveUp);
-        String tag = updater.readyTag();
+        String tag = target.readyTag();
         installing = -1;
         awaitingUser = false;
-        updater.forgetReady(); // a session cannot be committed twice
-        snooze();
+        target.forgetReady(); // a session cannot be committed twice
+        target.prefs.edit().remove("pendingTag").apply();
+        snooze(target);
         // Android will refuse this release every time: do not download it again.
         boolean refused = code == PackageInstaller.STATUS_FAILURE_CONFLICT
                 || code == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE
                 || code == PackageInstaller.STATUS_FAILURE_INVALID;
         if (refused) {
-            updater.prefs.edit().putString("skipTag", tag).apply();
+            target.prefs.edit().putString("skipTag", tag).apply();
         }
         boolean cancelled = code == PackageInstaller.STATUS_FAILURE_ABORTED;
-        boolean installed = updater.installedVersion() != null;
+        boolean installed = fruscio.installedVersion() != null;
         // Cancelling an update is a choice, not an error: go back to reading.
         failure = cancelled && installed ? 0 : cancelled ? R.string.cancelled
                 : refused ? R.string.incompatible : R.string.failed;
@@ -327,7 +363,11 @@ public class MainActivity extends Activity {
         if (resumed) route();
     }
 
-    private void snooze() {
+    private boolean snoozed(Updater updater) {
+        return System.currentTimeMillis() < updater.prefs.getLong("snoozeUntil", 0);
+    }
+
+    private void snooze(Updater updater) {
         updater.prefs.edit().putLong("snoozeUntil", System.currentTimeMillis() + SNOOZE_MS).apply();
     }
 
@@ -345,7 +385,7 @@ public class MainActivity extends Activity {
     }
 
     private void showCrashing() {
-        boolean ready = updater.readySession() != -1;
+        boolean ready = fruscio.readySession() != -1;
         show(R.string.crashing_title, getString(R.string.crashing));
         button(primary, R.string.retry, () -> {
             quickExits = 0;
@@ -354,7 +394,7 @@ public class MainActivity extends Activity {
         button(secondary, R.string.settings,
                 () -> startActivity(new Intent(Settings.ACTION_SETTINGS)));
         // An update may be the fix: offer it instead of retrying the same version.
-        if (ready) button(primary, R.string.update, this::install);
+        if (ready) button(primary, R.string.update, () -> install(fruscio));
         else if (SystemClock.elapsedRealtime() >= nextCheck) download();
     }
 

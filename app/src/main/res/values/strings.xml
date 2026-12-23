@@ -17,9 +17,11 @@
     <string name="open_settings">Open settings</string>
     <string name="failed_title">Update not installed</string>
     <string name="failed">Android could not install it. Check the free space.</string>
-    <string name="incompatible">This version does not work with this device or with the installed Fruscio.</string>
+    <string name="incompatible">This version does not work with this device or with the installed app.</string>
     <string name="crashing_title">Fruscio keeps closing</string>
     <string name="crashing">It stopped several times in a row. Try again, or check the settings.</string>
+    <string name="ready_self_title">New launcher</string>
+    <string name="updating_self_title">Updating the launcher</string>
     <string name="missing_title">Fruscio is missing</string>
     <string name="offline">Download failed. Check the connection, then try again.</string>
     <string name="cancelled">Installation cancelled.</string>
