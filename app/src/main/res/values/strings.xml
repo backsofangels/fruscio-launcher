@@ -32,6 +32,4 @@
     <string name="up_to_date">Everything is up to date.</string>
     <string name="row_version">Version %1$s</string>
     <string name="row_ready">Version %1$s is ready</string>
-    <string name="other_app">Another app</string>
-    <string name="coming_soon">Coming soon</string>
 </resources>

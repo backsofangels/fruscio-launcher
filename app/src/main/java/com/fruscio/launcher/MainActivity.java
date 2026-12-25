@@ -153,7 +153,7 @@ public class MainActivity extends Activity {
         Typeface literata = Typeface.createFromAsset(getAssets(), "fonts/literata_regular.ttf");
         title.setTypeface(literata);
         ((TextView) findViewById(R.id.settings_title)).setTypeface(literata);
-        for (int row : new int[] {R.id.row_fruscio, R.id.row_self, R.id.row_other}) {
+        for (int row : new int[] {R.id.row_fruscio, R.id.row_self}) {
             ((TextView) findViewById(row).findViewById(R.id.name)).setTypeface(literata);
         }
 
@@ -256,7 +256,6 @@ public class MainActivity extends Activity {
         settingsPage.setVisibility(View.VISIBLE);
         row(R.id.row_fruscio, "Fruscio", fruscio);
         row(R.id.row_self, "Launcher", self);
-        row(R.id.row_other, getString(R.string.other_app), null);
         status.setText(checking ? getString(R.string.checking)
                 : failure != 0 ? getString(failure)
                 : checkResult != 0 ? getString(checkResult) : "");
@@ -264,7 +263,7 @@ public class MainActivity extends Activity {
         check.setAlpha(checking ? 0.4f : 1f);
     }
 
-    /** One app in the settings. A null updater is an app that does not exist yet. */
+    /** One app in the settings. */
     private void row(int id, String name, Updater updater) {
         View row = findViewById(id);
         ImageView icon = row.findViewById(R.id.icon);
@@ -272,12 +271,6 @@ public class MainActivity extends Activity {
         Button action = row.findViewById(R.id.action);
         ((TextView) row.findViewById(R.id.name)).setText(name);
         if (!checking) row.findViewById(R.id.bar).setVisibility(View.INVISIBLE);
-        if (updater == null) {
-            icon.setImageResource(android.R.drawable.sym_def_app_icon);
-            icon.setAlpha(0.3f);
-            version.setText(R.string.coming_soon);
-            return;
-        }
         // Both apps carry the same icon: the launcher's own is the one that is surely there.
         icon.setImageResource(R.mipmap.ic_launcher);
         boolean ready = !checking && updater.readySession() != -1;
