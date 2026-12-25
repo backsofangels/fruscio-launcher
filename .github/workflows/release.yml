@@ -12,6 +12,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # all tags are needed for the versionCode
 
       - uses: actions/setup-java@v4
         with:
@@ -19,9 +21,12 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      # Installed launchers compare the tag with versionName: a mismatch breaks self-update.
-      - name: Check the tag matches versionName
-        run: grep -qF "versionName '${GITHUB_REF_NAME#v}'" app/build.gradle
+      # versionName = tag without "v". versionCode = number of v* tags, so each new tag adds 1.
+      # shortcut: deleting a tag lowers it, add an offset if that ever happens.
+      - name: Version from the tag
+        run: |
+          echo "ORG_GRADLE_PROJECT_releaseVersionName=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          echo "ORG_GRADLE_PROJECT_releaseVersionCode=$(git tag -l 'v*' | wc -l)" >> "$GITHUB_ENV"
 
       - name: Test, lint and build
         run: |

@@ -10,8 +10,9 @@ android {
         applicationId 'com.fruscio.launcher'
         minSdk 25
         targetSdk 36
-        versionCode 3
-        versionName '0.0.3'
+        // The release workflow passes both from the tag; these are for local builds.
+        versionCode((project.findProperty('releaseVersionCode') ?: 3) as int)
+        versionName(project.findProperty('releaseVersionName') ?: '0.0.3')
     }
 
     compileOptions {

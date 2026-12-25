@@ -17,7 +17,7 @@ App that acts as a launcher and updater for Fruscio. Setting this app as your la
 
 The launcher updates itself the same way from its own
 [releases](https://github.com/backsofangels/fruscio-launcher/releases): the APK must be signed with
-the same key as the installed one, and the tag should match its `versionName`.
+the same key as the installed one. The release workflow takes `versionName` from the tag.
 
 Fruscio's settings have a row that opens the launcher's own (action
 `com.fruscio.launcher.action.SETTINGS`): installed versions and a manual update check, which also
